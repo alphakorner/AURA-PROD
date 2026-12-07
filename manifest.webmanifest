@@ -1,0 +1,18 @@
+{
+  "name": "JobHub — recherche d'emploi multi-sources",
+  "short_name": "JobHub",
+  "description": "Toutes les offres d'emploi, un seul endroit : recherche multi-sources, candidatures, alertes, analyse de CV.",
+  "lang": "fr",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Rechercher", "url": "./#/recherche" },
+    { "name": "Candidatures", "url": "./#/candidatures" }
+  ]
+}

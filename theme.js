@@ -1,0 +1,3 @@
+/* JobHub — theme.js : thème et couleurs de marque appliqués avant le premier rendu (évite le flash).
+   Logique de AK sq-dashboard-4 (setTheme). Fichier séparé pour respecter la CSP (pas de script inline). */
+try{var s=JSON.parse(localStorage.getItem('jobhub:settings')||'{}');var t=s.theme||'dark';document.documentElement.classList.toggle('dark',t==='dark');document.documentElement.style.colorScheme=t;if(s.brand&&s.brand.accent){document.documentElement.style.setProperty('--brand',s.brand.accent);document.documentElement.style.setProperty('--brand2',s.brand.accent2||s.brand.accent);}}catch(e){}

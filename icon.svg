@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="JobHub">
+  <!-- Logo JobHub : remplaçable (voir README, section Marque). Couleurs : dégradé de marque AK Design #f58b4e → #d9351f -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f58b4e"/><stop offset="1" stop-color="#d9351f"/></linearGradient></defs>
+  <rect width="512" height="512" rx="116" fill="#07080c"/>
+  <rect x="40" y="40" width="432" height="432" rx="96" fill="url(#g)"/>
+  <path d="M196 170v-18a28 28 0 0 1 28-28h64a28 28 0 0 1 28 28v18" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+  <rect x="120" y="170" width="272" height="196" rx="40" fill="none" stroke="#fff" stroke-width="28"/>
+  <path d="M120 250c90 44 182 44 272 0" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="256" cy="268" r="18" fill="#fff"/>
+</svg>

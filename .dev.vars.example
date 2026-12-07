@@ -1,0 +1,12 @@
+# Copiez ce fichier en .dev.vars pour le développement local (wrangler dev).
+# En production, utilisez : npx wrangler secret put NOM  — ne commitez JAMAIS de vraies valeurs.
+ACCESS_TOKEN=
+FT_CLIENT_ID=
+FT_CLIENT_SECRET=
+ADZUNA_APP_ID=
+ADZUNA_APP_KEY=
+JOOBLE_KEY=
+REED_KEY=
+USAJOBS_KEY=
+USAJOBS_EMAIL=
+ANTHROPIC_API_KEY=

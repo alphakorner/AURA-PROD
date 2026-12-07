@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JobHub — toutes les offres d’emploi, un seul endroit</title>
+<meta name="description" content="JobHub agrège les offres d’emploi des sources officielles et publiques (France Travail, Adzuna, Jooble, Remotive, Himalayas, pages carrières…), dédoublonne, suit vos candidatures et vous alerte. Données stockées sur votre appareil.">
+<meta name="theme-color" content="#07080c">
+<meta name="color-scheme" content="dark light">
+<link rel="canonical" href="https://alphakorner.github.io/jobhub/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JobHub — toutes les offres d’emploi, un seul endroit">
+<meta property="og:description" content="Recherche multi-sources, suivi de candidatures en kanban, alertes, analyse de CV locale et assistant IA optionnel.">
+<meta property="og:url" content="https://alphakorner.github.io/jobhub/">
+<meta property="og:image" content="https://alphakorner.github.io/jobhub/icon.svg">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="theme.js"></script>
+<link rel="modulepreload" href="data.js">
+<link rel="modulepreload" href="api.js">
+<link rel="modulepreload" href="ui.js">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"JobHub","applicationCategory":"BusinessApplication","operatingSystem":"Web","inLanguage":"fr","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+</head>
+<body>
+<a class="sr" href="#view">Aller au contenu</a>
+<!-- AK Design : AlphaKorner/sq-dashboard-4 (site flash, coque de l'application) -->
+<div class="wrap">
+<div class="sb" id="sb" data-state="expanded" data-collapsible="">
+<div class="sbgap"></div>
+<div id="sbbox"><div id="sbin">
+<div class="sbh"><button class="ws" data-menu="ws" aria-label="Menu du compte"><span class="logo" data-brand-initials>JH</span><span class="wsn"><span data-brand-name>JobHub</span><i data-i="chevrons-up-down" class="s3 mu"></i></span></button></div>
+<nav class="sbc" aria-label="Navigation principale"><ul class="mnu" id="nav"></ul></nav>
+<div class="sbf" id="sbstate"></div>
+</div></div>
+</div>
+<div class="mo"><div class="pn">
+<header class="hd">
+<div class="l"><button class="btn b-gh z-ixs" style="margin-left:-8px" data-sbt aria-label="Afficher ou masquer le menu"><i data-i="panel-left" class="s4"></i></button><div class="crumb" id="crumb"></div></div>
+<div class="r">
+<button class="qk" id="qk" type="button"><i data-i="search" class="s4"></i><span>Rechercher une offre…</span><span class="kbd">/</span></button>
+<!-- AK Design : AlphaKorner/ovl-notif-center -->
+<div class="ak-nc-anchor" id="nc">
+<button class="ak-nc-bell" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ak-nc" aria-label="Notifications">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+<span class="ak-nc-badge zero" aria-hidden="true">0</span>
+</button>
+<section class="ak-nc" id="ak-nc" role="dialog" aria-labelledby="ak-nc-title">
+<div class="ak-nc-head"><h2 id="ak-nc-title">Notifications</h2><button class="ak-nc-all" type="button">Tout marquer comme lu</button></div>
+<div class="ak-nc-tabs" role="tablist" aria-label="Filtrer">
+<button class="ak-nc-tab" role="tab" aria-selected="true" data-f="all">Toutes</button>
+<button class="ak-nc-tab" role="tab" aria-selected="false" tabindex="-1" data-f="unread">Non lues<span id="ak-nc-uc">0</span></button>
+<button class="ak-nc-tab" role="tab" aria-selected="false" tabindex="-1" data-f="alert">Alertes</button>
+<button class="ak-nc-tab" role="tab" aria-selected="false" tabindex="-1" data-f="reminder">Rappels</button>
+</div>
+<ul class="ak-nc-list" role="tabpanel" aria-label="Liste des notifications"></ul>
+<button class="ak-nc-foot" type="button">Gérer les alertes</button>
+</section>
+</div>
+<!-- AK Design : AlphaKorner/sq-dashboard-4 (bascule de thème) -->
+<button class="btn b-gh z-i tgl" id="tgl" type="button"><i data-i="sun" class="s5 sun"></i><i data-i="moon" class="s5 moon"></i><span class="sr">Changer de thème</span></button>
+</div>
+</header>
+<main id="view" tabindex="-1"><noscript><p style="padding:24px">JobHub nécessite JavaScript.</p></noscript></main>
+</div></div>
+</div>
+<div class="shov" id="shov" hidden></div>
+<div class="sh" id="sh" hidden role="dialog" aria-label="Menu"></div>
+<div class="sh rt" id="rp" hidden role="dialog" aria-modal="true" aria-label="Panneau"></div>
+<p class="ak-nc-sr" id="ak-nc-live" aria-live="polite"></p>
+
+<!-- AK Design : AlphaKorner/nav-tabbar-bubble (navigation mobile) -->
+<div class="mtb" id="mtb">
+<nav class="ak-tb" aria-label="Navigation de l'application">
+<span class="ak-tb-bubble" aria-hidden="true"></span>
+<ul class="ak-tb-list">
+<li><button class="ak-tb-btn" type="button" data-go="" data-match="^$"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i class="ak-tb-dot"></i></button></li>
+<li><button class="ak-tb-btn" type="button" data-go="recherche" data-match="^(recherche|resultats|offre)$"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Recherche</span><i class="ak-tb-dot"></i></button></li>
+<li><button class="ak-tb-btn" type="button" data-go="favoris" data-match="^favoris$"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Favoris</span><i class="ak-tb-dot"></i></button></li>
+<li><button class="ak-tb-btn" type="button" data-go="candidatures" data-match="^(candidatures|calendrier)$"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Suivi</span><i class="ak-tb-dot"></i></button></li>
+<li><button class="ak-tb-btn" type="button" data-go="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span><i class="ak-tb-dot"></i></button></li>
+</ul>
+</nav>
+</div>
+
+<!-- AK Design : AlphaKorner/ovl-cookie-consent (adapté : JobHub n'utilise aucun cookie) -->
+<section class="ak-ck hide" id="ak-ck" role="region" aria-labelledby="ak-ck-title">
+<div class="ak-ck-main">
+<span class="ak-ck-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 6 7v8c0 6.5 4.3 12 10 14 5.7-2 10-7.5 10-14V7z" fill="#f58b4e"/><path d="m11 16 3.5 3.5L21 13" stroke="#3a1206" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+<div>
+<h2 id="ak-ck-title">Vos données restent chez vous</h2>
+<p>JobHub n’utilise ni cookie, ni traceur, ni publicité. Votre profil, vos CV et vos candidatures sont stockés uniquement dans ce navigateur. Choisissez les traitements optionnels que vous autorisez ; vous pourrez changer d’avis à tout moment. <a href="README.md#confidentialité-et-rgpd" target="_blank" rel="noopener">En savoir plus</a></p>
+</div>
+</div>
+<div class="ak-ck-prefs" id="ak-ck-prefs"><div>
+<ul class="ak-ck-list">
+<li><b>Stockage local <em>Toujours actif</em></b><small>Profil, favoris, candidatures et CV enregistrés sur cet appareil uniquement.</small>
+<label class="ak-ck-sw"><input type="checkbox" checked disabled aria-label="Stockage local (toujours actif)"><span></span></label></li>
+<li><b>Géolocalisation</b><small>Bouton « Autour de moi » : votre position sert uniquement à trouver la commune (geo.api.gouv.fr).</small>
+<label class="ak-ck-sw"><input type="checkbox" name="geo" aria-label="Géolocalisation"><span></span></label></li>
+<li><b>Assistant IA</b><small>Autorise l’envoi, après confirmation à chaque fois, d’une annonce et/ou de votre CV à votre proxy puis à l’API Claude.</small>
+<label class="ak-ck-sw"><input type="checkbox" name="ai" aria-label="Assistant IA"><span></span></label></li>
+<li><b>Notifications du bureau</b><small>Alertes de nouvelles offres et rappels hors de l’onglet.</small>
+<label class="ak-ck-sw"><input type="checkbox" name="notif" aria-label="Notifications du bureau"><span></span></label></li>
+</ul>
+</div></div>
+<div class="ak-ck-btns">
+<button class="ak-ck-btn link ak-ck-customize" type="button" aria-expanded="false" aria-controls="ak-ck-prefs">Personnaliser</button>
+<button class="ak-ck-btn link ak-ck-save" type="button" data-act="save">Enregistrer mes choix</button>
+<button class="ak-ck-btn" type="button" data-act="deny">Tout refuser</button>
+<button class="ak-ck-btn solid" type="button" data-act="all">Tout accepter</button>
+</div>
+</section>
+<button class="ak-ck-fab" id="ak-ck-fab" type="button" aria-controls="ak-ck" aria-label="Gérer mes préférences de confidentialité">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>
+Confidentialité <small id="ak-ck-state" aria-live="polite"></small>
+</button>
+<script type="module" src="app.js"></script>
+</body>
+</html>

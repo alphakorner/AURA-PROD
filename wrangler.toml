@@ -1,0 +1,11 @@
+# JobHub — configuration du proxy Cloudflare Worker (offre gratuite : 100 000 requêtes/jour)
+# Déploiement : npm install && npx wrangler login && npx wrangler deploy
+# Les clés se déclarent avec : npx wrangler secret put NOM_DE_LA_VARIABLE (jamais dans ce fichier)
+name = "jobhub-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Origines autorisées à appeler le proxy (votre site GitHub Pages + développement local), séparées par des virgules
+ALLOWED_ORIGINS = "https://alphakorner.github.io,http://localhost:8080"
