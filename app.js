@@ -8,12 +8,12 @@
 import {
   store, actions, jobCache, idb, uid, nowISO, fold, escapeHTML as esc, stripHTML, relTime, fmtDate, fmtMoney,
   CONTRACT_LABELS, REMOTE_LABELS, LEVEL_LABELS, DEFAULT_SETTINGS, DEFAULT_STATUSES, STATUS_LABELS,
-  EMPTY_QUERY, normalizeQuery, applyFilters, dedupe, jobStatus, describeQuery, annualSalary,
+  EMPTY_QUERY, normalizeQuery, applyFilters, dedupe, textMatches, jobStatus, describeQuery, annualSalary,
   SKILLS, extractSkills, JOB_TITLES, SECTORS, matchJob, keywordSuggestions, suggestJobs, parseCV,
   alertMatches, dueReminders, exportAll, importAll, wipeAll, VERIFY_TTL_H
 } from './data.js';
 import {
-  CONNECTORS, ATS, SOURCE_CATALOG, CATEGORY_LABELS, COUNTRIES, countryName, proxy, geo, searchAll, enabledConnectors,
+  CONNECTORS, ATS, SOURCE_CATALOG, CATEGORY_LABELS, COUNTRIES, countryName, proxy, geo, searchAll, enabledConnectors, loadSnapshot, snapshotInfo, snapshotHas,
   testSource, verifyJob, fetchBoard, readCVFile, SourceError
 } from './api.js';
 import {
@@ -58,6 +58,7 @@ const NAV = [
     ['historique', 'Historique', 'History']
   ]],
   ['Outils', [
+    ['express', 'Candidature express', 'AiMail', null, () => (S().express.pending || 0)],
     ['assistant', 'Assistant IA', 'AiSparkles'],
     ['cv', 'Analyse CV', 'AiFile']
   ]],
@@ -67,7 +68,7 @@ const NAV = [
     ['sources', 'Sources API', 'DatabaseZap']
   ]]
 ];
-const TITLES = { '': 'Tableau de bord', recherche: 'Recherche', resultats: 'Résultats', offre: 'Détail de l’annonce', entreprises: 'Entreprises', favoris: 'Favoris', candidatures: 'Candidatures', calendrier: 'Calendrier des entretiens', assistant: 'Assistant IA', cv: 'Analyse CV', alertes: 'Alertes', historique: 'Historique', profil: 'Profil', parametres: 'Paramètres', sources: 'Gestion des sources API' };
+const TITLES = { '': 'Tableau de bord', recherche: 'Recherche', resultats: 'Résultats', offre: 'Détail de l’annonce', entreprises: 'Entreprises', favoris: 'Favoris', candidatures: 'Candidatures', calendrier: 'Calendrier des entretiens', express: 'Candidature express', assistant: 'Assistant IA', cv: 'Analyse CV', alertes: 'Alertes', historique: 'Historique', profil: 'Profil', parametres: 'Paramètres', sources: 'Gestion des sources API' };
 
 function renderNav() {
   const cur = parseHash().page;
@@ -75,9 +76,12 @@ function renderNav() {
     const n = cnt ? cnt() : 0;
     return `<li><a href="#/${p}" class="smb"${(cur === p || (cur === 'offre' && p === 'resultats')) ? ' data-active="true" aria-current="page"' : ''} title="${label}">${ic(icon, 's35')}<span style="font-size:14px">${label}</span>${n ? `<span class="cnt">${n}</span>` : kb ? `<span class="kb">${kb}</span>` : ''}</a></li>`;
   }).join('')).join('');
-  const px = proxy.enabled;
-  $('#sbstate').innerHTML = `<div class="promo"><div class="t" style="font-size:14px">${px ? 'Proxy JobHub connecté' : 'Mode navigateur'}</div><div class="mu" style="font-size:12.5px">${px ? 'Les sources à clé (France Travail, Adzuna, Jooble…) sont interrogées via votre proxy.' : 'Sources publiques uniquement. Ajoutez votre proxy gratuit pour France Travail, Adzuna et Jooble.'}</div><a class="btn b-out z-sm" href="#/${px ? 'sources' : 'parametres?s=proxy'}">${px ? 'État des sources' : 'Configurer le proxy'}</a></div>`;
+  const px = proxy.enabled, snap = snapshotInfo(), col = snap && !snap.missing, fr = frenchReady();
+  $('#sbstate').innerHTML = `<div class="promo"><div class="t" style="font-size:14px">${col ? 'Collecte automatique active' : px ? 'Proxy JobHub connecté' : 'Mode navigateur'}</div><div class="mu" style="font-size:12.5px">${col ? `Offres collectées ${relTime(snap.generatedAt)}${fr ? ', France incluse.' : '. Ajoutez une clé Adzuna (Secrets GitHub) pour les offres locales en France.'}` : px ? 'Les sources à clé (France Travail, Adzuna, Jooble…) sont interrogées via votre proxy.' : 'Activez la collecte GitHub Actions (voir README) pour toutes les sources.'}</div><a class="btn b-out z-sm" href="#/sources">État des sources</a></div>`;
 }
+
+/** Offres locales France disponibles (collecte avec clé, ou proxy) */
+function frenchReady() { return proxy.enabled || ['adzuna', 'francetravail', 'jooble'].some(snapshotHas); }
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -149,7 +153,7 @@ function jobCard(j, opt = {}) {
     ${j.excerpt ? `<p class="ak-cspot__text jc-ex">${esc(j.excerpt)}</p>` : ''}
     <p class="ak-cspot__tag jc-meta">${ic('Database', 's3')}${sourcesLabel(j)}<span>·</span>${j.publishedAt ? 'Publiée ' + relTime(j.publishedAt) : 'Date de publication non communiquée'}${m && m.required.length ? `<span class="jc-score" title="Correspondance avec votre CV actif">${m.score} %</span>` : ''}</p>
     <div class="jc-act">
-      <a class="btn b-def z-sm" href="#/offre/${encodeURIComponent(j.id)}">${ic('Eye')}Consulter</a>
+      ${opt.extra ? opt.extra : `<a class="btn b-def z-sm" href="#/offre/${encodeURIComponent(j.id)}">${ic('Eye')}Consulter</a>`}
       <button class="btn b-gh z-sm ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" title="${fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${ic(fav ? 'HeartCheck' : 'HeartAdd')}<span>Favori</span></button>
       <span class="sp"></span><button class="btn b-gh z-ism" data-act="hide" title="Masquer cette offre" aria-label="Masquer cette offre">${ic('EyeOff')}</button>
       <button class="btn b-gh z-ism" data-act="share" title="Partager le lien de l’annonce originale" aria-label="Partager">${ic('JobShare')}</button>
@@ -235,7 +239,7 @@ PAGES[''] = async el => {
     ['Importer un CV', s.cvs.length > 0, '#/cv'],
     ['Lancer une première recherche', s.searches.length > 0, '#/recherche'],
     ['Créer une alerte', s.savedSearches.length > 0, '#/alertes'],
-    ['Connecter le proxy (sources France)', proxy.enabled, '#/parametres?s=proxy']
+    ['Activer les offres France (clé Adzuna)', frenchReady(), '#/sources']
   ];
   const done = steps.filter(x => x[1]).length;
   el.innerHTML = `<div class="page">
@@ -361,7 +365,7 @@ PAGES.recherche = async (el, ctx) => {
       </div></div>
     </div>
     <div class="cd"><div class="cdh"><h3>Sources et affichage</h3><a class="btn b-gh z-sm" href="#/sources">Gérer les sources</a></div><div class="bd stack">
-      <div class="fld"><span class="lb">Limiter à certaines sources (vide = toutes les sources actives)</span>${CHK('sources', en.map(c => [c.id, c.name + (c.mode === 'proxy' && !proxy.enabled ? ' (proxy requis)' : '')]), q.sources)}</div>
+      <div class="fld"><span class="lb">Limiter à certaines sources (vide = toutes les sources actives)</span>${CHK('sources', en.map(c => [c.id, c.name + (c.mode === 'proxy' && !proxy.enabled && !snapshotHas(c.id) ? ' (clé requise)' : '')]), q.sources)}</div>
       <div class="frow c2">
         <div class="fld"><label for="sf-o">Tri</label><select class="inp" id="sf-o" name="sort">${[['relevance', 'Pertinence'], ['date', 'Date de publication'], ['salary', 'Salaire'], ['distance', 'Distance']].map(([v, l]) => `<option value="${v}" ${q.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="swl" style="border:0"><div><b>Inclure les offres non renseignées</b><small>Garder une offre quand l’information filtrée est absente</small></div>${sw('includeUnknown', q.includeUnknown, 'Inclure les offres non renseignées')}</div>
@@ -474,8 +478,8 @@ PAGES.resultats = async (el, ctx) => {
     $('#rs-src', el).innerHTML = enabledConnectors().map(c => {
       const p = prog[c.id] || { state: R.running ? 'loading' : 'idle' };
       const tone = p.state === 'ok' ? 'ok' : p.state === 'error' ? 'err' : p.state === 'skipped' ? 'n' : 'warn';
-      const label = p.state === 'ok' ? `${c.name} · ${p.count}` : p.state === 'error' ? `${c.name} · erreur` : p.state === 'skipped' ? `${c.name} · inactif` : `${c.name}…`;
-      return `<span class="src so-${tone} ${p.state === 'loading' ? 'loading' : ''}" title="${esc(p.error || (p.ms ? p.ms + ' ms' : ''))}"><i></i>${esc(label)}</span>`;
+      const label = p.state === 'ok' ? `${c.name} · ${p.count}${p.snap ? ' · collecte' : ''}` : p.state === 'error' ? `${c.name} · erreur` : p.state === 'skipped' ? `${c.name} · inactif` : `${c.name}…`;
+      return `<span class="src so-${tone} ${p.state === 'loading' ? 'loading' : ''}" title="${esc(p.error || (p.snap ? 'Collecte GitHub du ' + fmtDate(p.snap, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : p.ms ? p.ms + ' ms' : ''))}"><i></i>${esc(label)}</span>`;
     }).join('');
     const { jobs, excluded } = applyFilters(R.merged, q);
     const list = $('#rs-list', el);
@@ -493,7 +497,7 @@ PAGES.resultats = async (el, ctx) => {
     if (!R.running && !jobs.length) notes.push(`<div class="cd">${empty('JobSearch', 'Aucune offre ne correspond. Élargissez le lieu, retirez des filtres ou activez d’autres sources.', '<a class="btn b-out z-sm" href="#/sources">Voir les sources</a>')}</div>`);
     if (excluded.unknown) notes.push(`<div class="callout">${ic('InformationCircle')}<div>${plural(excluded.unknown, 'offre écartée', 'offres écartées')} car l’information filtrée n’est pas fournie par la source. <button class="btn b-gh z-sm" data-inc>Les inclure</button></div></div>`);
     if (excluded.expired) notes.push(`<div class="note">${plural(excluded.expired, 'offre expirée masquée', 'offres expirées masquées')}.</div>`);
-    if (!proxy.enabled && q.where && !['world'].includes(q.where.type)) notes.push(`<div class="callout warn">${ic('AlertCircle')}<div><b>Couverture locale limitée.</b> Sans proxy, seules les sources publiques (surtout télétravail et international) sont interrogées. Pour les offres locales en France (France Travail, Adzuna, Jooble), <a class="lnk" href="#/parametres?s=proxy">configurez votre proxy gratuit</a>.</div></div>`);
+    if (!frenchReady() && q.where && !['world'].includes(q.where.type)) notes.push(`<div class="callout warn">${ic('AlertCircle')}<div><b>Couverture locale limitée.</b> Les sources publiques sans clé publient surtout du télétravail et de l’international. Pour les offres locales en France (commerce, intérim, CDI…), ajoutez une clé Adzuna gratuite dans les Secrets du dépôt GitHub : la collecte automatique s’en charge (voir <a class="lnk" href="#/sources">Sources API</a>).</div></div>`);
     $('#rs-note', el).innerHTML = notes.join(''); hyd($('#rs-note', el));
     const inc = $('[data-inc]', el); inc && inc.addEventListener('click', () => { setQ({ includeUnknown: true }); placeFilters(); });
     $('#rs-more', el).innerHTML = jobs.length > R.shown ? `<button class="btn b-out z-def" id="rs-mbtn">Afficher plus (${jobs.length - R.shown} restantes)</button>` : '';
@@ -888,7 +892,7 @@ async function runAI(task, payload, out) {
 }
 function bindCopy(root) { const b = $('[data-copy]', root); b && b.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('[data-text]', root).innerText); toast('ok', 'Copié', 'Le texte est dans le presse-papiers.'); } catch (e) { toast('err', 'Copie impossible', e.message); } }); }
 /** Modèle de lettre local : uniquement des données réelles + des repères [à compléter]. */
-function localLetter(j) {
+function letterText(j) {
   const p = S().profile, cvS = activeCVSkills() || [], m = matchJob(j, cvS, p);
   const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || '[Prénom Nom]';
   const skills = m.matched.slice(0, 4);
@@ -911,6 +915,10 @@ ${p.summary ? p.summary + '\n\n' : ''}Je serais heureux·se d’échanger avec v
 Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations distinguées.
 
 ${name}`;
+  return txt;
+}
+function localLetter(j) {
+  const txt = letterText(j);
   return `<div class="cd" style="margin-top:4px"><div class="cdh"><h3>Modèle de lettre</h3><button class="btn b-out z-sm" data-copy>${ic('Copy', 's35')}Copier</button></div><div class="bd"><div class="ai-out" data-text>${esc(txt)}</div><p class="note" style="margin-top:12px">Modèle généré localement à partir de l’annonce et de votre profil. Les passages entre crochets sont à compléter par vous : aucune information n’a été inventée.</p></div></div>`;
 }
 /** Fiche de préparation locale : compétences réellement détectées + questions classiques d'entretien. */
@@ -992,6 +1000,152 @@ PAGES.cv = async el => {
     return { label: plural(info.skills.length, 'compétence') + ' détectée(s)' };
   }
   await draw();
+};
+
+/* =====================================================================
+   PAGE — Candidature express (mode catégories)
+   L'utilisateur choisit des catégories de métiers et un lieu. Chaque
+   catégorie devient une alerte (vérifiée à l'ouverture puis périodiquement).
+   Pour chaque offre correspondante, JobHub prépare la lettre (modèle local
+   ou IA après accord), l'e-mail et le CV ; l'utilisateur valide l'envoi.
+   Aucun envoi automatique : les plateformes n'offrent pas d'API de
+   candidature et leurs CGU interdisent les candidatures par robot.
+   ===================================================================== */
+const CATEGORY_PRESETS = ['Commerce', 'Vendeur', 'Responsable de magasin', 'Responsable', 'Formateur', 'Commercial', 'Manager', 'Conseiller de vente', 'Chef de rayon', 'Assistant de direction', 'Administratif', 'Logistique', 'Accueil', 'Restauration', 'Ressources humaines', 'Comptable', 'Marketing', 'Développeur'];
+const catId = c => 'cat:' + fold(c).replace(/\s+/g, '-');
+function syncCategoryAlerts() {
+  const x = S().express, keep = new Set(x.categories.map(catId));
+  const others = S().savedSearches.filter(a => !a.id.startsWith('cat:'));
+  const cats = x.categories.map(c => {
+    const old = S().savedSearches.find(a => a.id === catId(c));
+    const query = normalizeQuery({ q: c, where: x.where, radius: x.radius, sort: 'date' });
+    return old ? { ...old, query, name: 'Catégorie · ' + c } : { id: catId(c), name: 'Catégorie · ' + c, query, criteria: {}, active: true, createdAt: nowISO(), lastRunAt: null, seen: null, newCount: 0, category: true };
+  });
+  store.set('savedSearches', [...cats, ...others.filter(a => !keep.has(a.id))]);
+}
+function findEmail(j) {
+  const txt = [j.descriptionText, stripHTMLLocal(j.descriptionHtml), j.excerpt].filter(Boolean).join(' ');
+  const m = txt.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  return m && !/noreply|no-reply|example\./i.test(m[0]) ? m[0] : '';
+}
+function stripHTMLLocal(h) { if (!h) return ''; const d = document.createElement('div'); d.innerHTML = h; return d.textContent || ''; }
+const XP = { jobs: [], cats: {}, running: false, at: null };
+async function expressScan() {
+  const x = S().express; if (!x.categories.length) return [];
+  XP.running = true;
+  const all = [];
+  const base = normalizeQuery({ q: '', where: x.where, radius: x.radius, sort: 'date' });
+  await searchAll(base, { onJobs: jobs => all.push(...jobs) });
+  const { jobs } = applyFilters(dedupe(all), base);
+  const applied = new Set(S().applications.map(a => a.jobId)), skipped = new Set(x.skipped), done = new Set(x.done);
+  const out = [];
+  for (const j of jobs) {
+    if (applied.has(j.id) || skipped.has(j.id) || done.has(j.id)) continue;
+    const cats = x.categories.filter(c => textMatches(j, c));
+    if (cats.length) { XP.cats[j.id] = cats; out.push(j); }
+  }
+  remember(out);
+  XP.jobs = out; XP.running = false; XP.at = nowISO();
+  store.set('express', { ...S().express, pending: out.length });
+  renderNav();
+  return out;
+}
+async function expressPrepare(j, onDone) {
+  const txt = letterText(j), email = findEmail(j), p = S().profile;
+  const cv = S().cvs.find(c => c.active) || S().cvs[0];
+  const name = [p.firstName, p.lastName].filter(Boolean).join(' ');
+  const subject = `Candidature – ${j.title}${name ? ' – ' + name : ''}`;
+  const mailBody = `Madame, Monsieur,\n\nJe vous adresse ma candidature au poste de ${j.title}${j.company ? ' chez ' + j.company : ''}, vu sur ${j.sourceName}.\n\nVous trouverez ci-joint mon CV et ma lettre de motivation.\n\nJe reste à votre disposition pour un entretien.\n\nCordialement,\n${name || '[Prénom Nom]'}${p.phone ? '\n' + p.phone : ''}`;
+  const apply = j.applyUrl || j.url;
+  const ai = aiReady(), aiOk = ai.proxy && ai.enabled && ai.consent;
+  const panel = openPanel({
+    title: 'Candidature express', wide: true,
+    body: `<div class="stack">
+      <div class="callout">${ic('InformationCircle')}<div><b>${esc(j.title)}</b>${j.company ? ' · ' + esc(j.company) : ''}${j.location.label ? ' · ' + esc(j.location.label) : ''}<br><span class="mu">${sourcesLabel(j)} · catégories : ${esc((XP.cats[j.id] || []).join(', '))}</span></div></div>
+      <ol class="xp-steps">
+        <li><b>Votre CV</b> ${cv ? `<span class="mu">${esc(cv.fileName)}</span> <button class="btn b-out z-sm" id="xp-cv">${ic('FileDownload', 's35')}Télécharger</button>` : `<a class="btn b-out z-sm" href="#/cv">Importer un CV</a>`}</li>
+        <li><b>La lettre</b> <button class="btn b-out z-sm" id="xp-cp">${ic('Copy', 's35')}Copier</button> <button class="btn b-out z-sm" id="xp-dl">${ic('FileDownload', 's35')}.txt</button>${aiOk ? ` <button class="btn b-out z-sm" id="xp-ai">${ic('AiSparkles', 's35')}Rédiger avec l’IA</button>` : ''}</li>
+        <li><b>L’envoi</b> ${email ? `e-mail trouvé dans l’annonce : <b>${esc(email)}</b>` : 'pas d’adresse dans l’annonce : candidature sur le site de l’offre'}</li>
+      </ol>
+      <div class="fld"><label for="xp-l">Lettre (modifiable — complétez les passages entre crochets)</label><textarea class="inp" id="xp-l" rows="14">${esc(txt)}</textarea></div>
+      <div id="xp-ai-out"></div>
+      ${email ? `<div class="fld"><label for="xp-m">E-mail</label><textarea class="inp" id="xp-m" rows="8">${esc(mailBody)}</textarea><span class="hint">Un lien e-mail ne peut pas joindre de fichier : ajoutez le CV et la lettre téléchargés.</span></div>` : ''}
+    </div>`,
+    foot: `<button class="btn b-gh z-def" id="xp-skip">Passer cette offre</button><span class="sp"></span>${email ? `<a class="btn b-out z-def" id="xp-mail" href="#">${ic('AiMail', 's4')}Ouvrir l’e-mail prêt</a>` : ''}<a class="btn b-out z-def" href="${esc(apply)}" target="_blank" rel="noopener">${ic('ExternalLink', 's4')}Postuler sur le site</a><button class="btn b-def z-def" id="xp-sent">${ic('CircleCheck', 's4')}J’ai envoyé</button>`
+  });
+  const letter = () => $('#xp-l', panel).value;
+  const cvBtn = $('#xp-cv', panel); cvBtn && cvBtn.addEventListener('click', async () => { const f = await idb.get('files', cv.id).catch(() => null); if (f?.blob) downloadBlob(f.blob, cv.fileName); else toast('err', 'CV introuvable', 'Réimportez-le dans Analyse CV.'); });
+  $('#xp-cp', panel).addEventListener('click', async () => { try { await navigator.clipboard.writeText(letter()); toast('ok', 'Lettre copiée', ''); } catch (e) { toast('err', 'Copie impossible', e.message); } });
+  $('#xp-dl', panel).addEventListener('click', () => downloadBlob(new Blob([letter()], { type: 'text/plain;charset=utf-8' }), `lettre-${fold(j.company || j.title).replace(/\s+/g, '-').slice(0, 40)}.txt`));
+  const mail = $('#xp-mail', panel); mail && mail.addEventListener('click', e => { e.preventDefault(); location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent($('#xp-m', panel).value)}`; });
+  const aiB = $('#xp-ai', panel); aiB && aiB.addEventListener('click', async () => {
+    const c = await cvText(); if (!await confirmSend([`Annonce « ${esc(j.title)} » (${esc(j.sourceName)})`, c ? `Texte de votre CV « ${esc(c.cv.name)} »` : 'Aucun CV', 'Vos préférences de profil'])) return;
+    const out = $('#xp-ai-out', panel); out.innerHTML = skeletons(1);
+    try { const r = await proxy.ai('letter', { job: jobText(j), cv: c ? c.text.slice(0, 15000) : null, profile: profilePayload(), tone: 'Professionnel', length: 'moyen' }); $('#xp-l', panel).value = r.text || letter(); out.innerHTML = `<p class="note">Lettre rédigée par IA à partir de l’annonce et de votre CV : relisez-la avant l’envoi.</p>`; }
+    catch (e) { out.innerHTML = `<div class="callout err">${ic('AlertCircle')}<div>${esc(e.message)}</div></div>`; }
+    hyd(out);
+  });
+  $('#xp-skip', panel).addEventListener('click', () => { store.set('express', { ...S().express, skipped: [j.id, ...S().express.skipped].slice(0, 3000) }); closePanel(); onDone('skip'); });
+  $('#xp-sent', panel).addEventListener('click', () => {
+    const a = actions.addApplication(j, { status: 'sent' });
+    actions.updateApplication(a.id, { status: 'sent', cvId: cv?.id || null, contact: email || '', notes: 'Candidature express — lettre envoyée :\n\n' + letter() });
+    store.set('express', { ...S().express, done: [j.id, ...S().express.done].slice(0, 3000) });
+    closePanel(); toast('ok', 'Candidature enregistrée', 'Statut « Envoyée », relance prévue dans 7 jours.', 'Voir', () => go('candidatures'));
+    onDone('sent');
+  });
+}
+PAGES.express = async el => {
+  const x = S().express;
+  el.innerHTML = `<div class="page">${pageHead('Candidature express', 'Choisissez vos catégories de métiers : JobHub les surveille, vous propose chaque offre correspondante avec la lettre, l’e-mail et votre CV prêts. Vous validez chaque envoi en un clic.')}
+    <div class="callout">${ic('ShieldUser')}<div>L’envoi reste validé par vous : aucune plateforme d’emploi n’offre d’API pour postuler, et leurs conditions interdisent les candidatures envoyées par un robot (risque de suspension de compte). Votre CV reste uniquement dans ce navigateur.</div></div>
+    <div class="g2" style="align-items:start">
+      <div class="cd"><div class="cdh"><h3>Mes catégories</h3><span class="mu">${plural(x.categories.length, 'catégorie')}</span></div><div class="bd stack">
+        <div id="xp-tags">${tagsHTML('Catégories surveillées', 'ex. Commerce, Responsable, Formateur — validez avec Entrée')}</div>
+        <div class="frow c2"><div class="fld"><label for="xp-w">Lieu</label><input class="inp" id="xp-w" placeholder="Ville, département, France…" value="${esc(x.where?.label || '')}" autocomplete="off"></div>
+        <div class="fld"><label for="xp-r">Rayon</label><select class="inp" id="xp-r">${[10, 20, 30, 50, 80, 100].map(v => `<option value="${v}" ${x.radius == v ? 'selected' : ''}>${v} km</option>`).join('')}</select></div></div>
+        <div class="hstack"><button class="btn b-def z-def" id="xp-save">${ic('BellRing', 's4')}Enregistrer et surveiller</button><span class="note">Chaque catégorie devient une alerte (notifications à chaque nouvelle offre).</span></div>
+      </div></div>
+      <div class="cd"><div class="cdh"><h3>Mes envois</h3></div><div class="bd">
+        <div class="sts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['À traiter', x.pending || 0, 'AiMail'], ['Envoyées', x.done.length, 'CircleCheck'], ['Passées', x.skipped.length, 'EyeOff']].map(c => `<div class="sc"><div class="tp"><span>${c[0]}</span>${ic(c[2], 's4 mu')}</div><div class="bx"><span class="v">${c[1]}</span></div></div>`).join('')}</div>
+        <p class="note" style="margin-top:12px">Le profil (nom, e-mail, téléphone) et le CV actif servent à préparer chaque candidature. <a class="lnk" href="#/profil">Profil</a> · <a class="lnk" href="#/cv">CV</a></p>
+      </div></div>
+    </div>
+    <div class="cdh" style="padding:4px 2px"><h3>Offres à traiter</h3><div class="hstack"><span class="mu" id="xp-cnt"></span><button class="btn b-out z-sm" id="xp-scan">${ic('ArrowReloadHorizontal', 's35')}Actualiser</button></div></div>
+    <!-- AK Design : AlphaKorner/card-spotlight -->
+    <div id="xp-list" class="ak-cspot jobs"></div><div id="xp-more" style="text-align:center"></div></div>`;
+  hyd(el);
+  let cats = x.categories.slice();
+  initTags($('#xp-tags .ak-tg', el), { max: 15, sugg: CATEGORY_PRESETS, values: cats, placeholder: 'Ajouter une catégorie…', onChange: v => { cats = v; } });
+  const wIn = $('#xp-w', el); bindWhereAC(wIn); if (x.where) wIn._where = x.where;
+  let shown = 20;
+  const list = $('#xp-list', el);
+  const draw = () => {
+    const jobs = XP.jobs;
+    $('#xp-cnt', el).textContent = XP.running ? 'Recherche…' : XP.at ? `${plural(jobs.length, 'offre')} · ${relTime(XP.at)}` : '';
+    if (XP.running && !jobs.length) { list.innerHTML = skeletons(4); return; }
+    if (!S().express.categories.length) { list.innerHTML = `<div class="cd">${empty('AiMail', 'Ajoutez au moins une catégorie puis enregistrez.')}</div>`; $('#xp-more', el).innerHTML = ''; return; }
+    if (!jobs.length) { list.innerHTML = `<div class="cd">${empty('JobSearch', 'Aucune nouvelle offre pour vos catégories. Élargissez le rayon ou ajoutez des catégories.', '<a class="btn b-out z-sm" href="#/sources">État des sources</a>')}</div>`; $('#xp-more', el).innerHTML = ''; hyd(list); return; }
+    list.innerHTML = jobs.slice(0, shown).map(j => jobCard(j, { match: activeCVSkills(), extra: `<button class="btn b-def z-sm" data-xp="${esc(j.id)}">${ic('AiMail')}Préparer</button><span class="src so-b">${esc((XP.cats[j.id] || []).join(' · '))}</span>` })).join('');
+    hyd(list);
+    $('#xp-more', el).innerHTML = jobs.length > shown ? `<button class="btn b-out z-def" id="xp-mb">Afficher plus (${jobs.length - shown})</button>` : '';
+    const mb = $('#xp-mb', el); mb && mb.addEventListener('click', () => { shown += 20; draw(); });
+  };
+  const scan = async () => { XP.running = true; draw(); try { await expressScan(); } catch (e) { toast('err', 'Recherche impossible', e.message); } XP.running = false; if (el.isConnected) draw(); };
+  bindJobActions(list, () => {});
+  list.addEventListener('click', async e => {
+    const b = e.target.closest('[data-xp]'); if (!b) return;
+    const j = await findJob(b.dataset.xp); if (!j) return;
+    expressPrepare(j, () => { XP.jobs = XP.jobs.filter(z => z.id !== j.id); store.set('express', { ...S().express, pending: XP.jobs.length }); renderNav(); draw(); });
+  });
+  $('#xp-save', el).addEventListener('click', () => {
+    const w = whereFromInput(wIn);
+    store.set('express', { ...S().express, categories: cats, where: w, radius: +$('#xp-r', el).value });
+    syncCategoryAlerts(); renderNav();
+    toast('ok', 'Catégories enregistrées', cats.length ? cats.join(', ') : 'Aucune catégorie');
+    scan();
+  });
+  $('#xp-scan', el).addEventListener('click', scan);
+  if (XP.at && Date.now() - new Date(XP.at) < 15 * 60e3) draw(); else scan();
 };
 
 /* =====================================================================
@@ -1251,13 +1405,21 @@ PAGES.parametres = async (el, ctx) => {
 /* =====================================================================
    PAGE 15 — Gestion des sources API
    ===================================================================== */
+/** État de la collecte serveur (jobs.json produit par GitHub Actions) */
+function collectCard() {
+  const snap = snapshotInfo();
+  if (!snap || snap.missing) return `<div class="callout warn">${ic('AlertCircle')}<div><b>Collecte automatique non trouvée.</b> Le fichier <code>jobs.json</code> n’existe pas encore sur ce site. Il est produit toutes les 6 h par GitHub Actions (workflow « Collecte des offres ») : vérifiez que Pages utilise la source « GitHub Actions » et que le workflow a tourné (onglet Actions du dépôt). En attendant, seules les sources qui acceptent les appels depuis le navigateur répondent.</div></div>`;
+  const rows = Object.entries(snap.sources).map(([id, x]) => `<div class="li">${ic(x.ok ? 'CircleCheck' : x.skipped ? 'KeyRound' : 'CancelCircle', 's4', x.ok ? 'color:var(--ok)' : x.skipped ? '' : 'color:var(--err)')}<div class="grow"><div class="t">${esc(CONNECTORS[id]?.name || id)}</div><div class="s">${x.ok ? plural(x.count, 'offre') + ' · ' + (x.ms / 1000).toFixed(1) + ' s' : esc(x.error || '')}</div></div></div>`).join('');
+  return `<div class="cd"><div class="cdh"><h3>Collecte automatique (GitHub Actions)</h3>${pill('Dernière : ' + relTime(snap.generatedAt), Date.now() - new Date(snap.generatedAt) < 864e5 ? 'ok' : 'warn')}</div><div class="bd"><p class="note">Toutes les 6 h, les serveurs de GitHub interrogent les sources (sans blocage CORS, clés gardées dans les Secrets du dépôt) et publient les réponses réelles à côté du site. ${frenchReady() ? '' : '<b>Pour les offres locales en France, ajoutez les secrets <code>ADZUNA_APP_ID</code> et <code>ADZUNA_APP_KEY</code> (inscription gratuite sur developer.adzuna.com) dans Settings → Secrets and variables → Actions du dépôt.</b>'}</p></div><div class="list">${rows}</div></div>`;
+}
 PAGES.sources = async el => {
   const draw = () => {
     const s = S(), en = enabledConnectors().map(c => c.id), stats = s.sourceStats || {};
     const conns = Object.values(CONNECTORS);
     el.innerHTML = `<div class="page">${pageHead('Sources API', 'Chaque source est réellement interrogée depuis votre navigateur ou via votre proxy. Une source qui échoue est affichée avec la raison exacte ; aucune plateforme n’est présentée comme connectée si elle ne l’est pas.', `<button class="btn b-out z-sm" id="so-all">${ic('ArrowReloadHorizontal', 's4')}Tester toutes les sources</button>`)}
       <div class="sts">${[['Connecteurs intégrés', conns.length, 'Database'], ['Actifs', en.length, 'CircleCheck'], ['Opérationnels (dernier test)', conns.filter(c => stats[c.id]?.lastOk && !stats[c.id]?.lastError).length, 'DatabaseZap'], ['Documentées non intégrées', SOURCE_CATALOG.length, 'BookMarked']].map(c => `<div class="sc"><div class="tp"><span>${c[0]}</span>${ic(c[2], 's4 mu')}</div><div class="bx"><span class="v">${c[1]}</span></div></div>`).join('')}</div>
-      <div class="tbl"><div class="th"><div class="l"><h3>Connecteurs</h3></div></div><div class="tw"><table><thead><tr><th>Source</th><th>Accès</th><th>Couverture</th><th>Dernier état</th><th>Active</th><th></th></tr></thead><tbody>${conns.map(c => { const st = stats[c.id] || {}; const needProxy = c.mode === 'proxy' && !proxy.enabled; const state = needProxy ? pill('Proxy requis', 'warn') : st.lastError && (!st.lastOk || st.lastError.at > st.lastOk) ? `<span title="${esc(st.lastError.message)}">${pill({ cors: 'Bloqué (CORS)', quota: 'Quota atteint', auth: 'Clé refusée', timeout: 'Délai dépassé', network: 'Hors ligne', config: 'À configurer' }[st.lastError.kind] || 'Erreur', 'err')}</span>` : st.lastOk ? pill(`OK · ${st.lastCount} · ${relTime(st.lastOk)}`, 'ok') : pill('Jamais testée', 'n'); return `<tr><td class="wrap"><div class="nmc" style="flex-direction:column;align-items:flex-start;gap:2px"><a class="lnk" href="${esc(c.home)}" target="${c.home.startsWith('#') ? '_self' : '_blank'}" rel="noopener">${esc(c.name)}</a><span class="mu" style="font-size:12px;font-weight:400">${esc(c.types)}</span></div></td><td>${pill(c.mode === 'proxy' ? 'Clé · proxy' : c.mode === 'ats' ? 'Pages carrières' : 'Public · direct', c.mode === 'proxy' ? 'warn' : 'b')}</td><td class="wrap" style="font-size:12.5px;max-width:240px">${esc(c.coverage)}</td><td>${state}</td><td>${sw('src-' + c.id, en.includes(c.id), 'Activer ' + c.name, `data-src="${c.id}"`)}</td><td><button class="btn b-out z-sm" data-test="${c.id}" ${needProxy ? 'disabled' : ''}>Tester</button> <button class="btn b-gh z-ixs" data-info="${c.id}" aria-label="Fiche technique">${ic('InformationCircle', 's4')}</button></td></tr>`; }).join('')}</tbody></table></div></div>
+      ${collectCard()}
+      <div class="tbl"><div class="th"><div class="l"><h3>Connecteurs</h3></div></div><div class="tw"><table><thead><tr><th>Source</th><th>Accès</th><th>Couverture</th><th>Dernier état</th><th>Active</th><th></th></tr></thead><tbody>${conns.map(c => { const st = stats[c.id] || {}; const needProxy = c.mode === 'proxy' && !proxy.enabled && !snapshotHas(c.id); const sv = snapshotInfo()?.sources?.[c.id]; const state = needProxy ? pill('Clé requise', 'warn') : st.via === 'collecte' && st.lastOk && !(st.lastError && st.lastError.at > st.lastOk) ? pill(`OK · ${st.lastCount} · collecte ${relTime(st.snapAt)}`, 'ok') : sv && !sv.ok && !sv.skipped && !st.lastOk ? `<span title="${esc(sv.error)}">${pill('Échec collecte', 'err')}</span>` : st.lastError && (!st.lastOk || st.lastError.at > st.lastOk) ? `<span title="${esc(st.lastError.message)}">${pill({ cors: 'Bloqué (CORS)', quota: 'Quota atteint', auth: 'Clé refusée', timeout: 'Délai dépassé', network: 'Hors ligne', config: 'À configurer' }[st.lastError.kind] || 'Erreur', 'err')}</span>` : st.lastOk ? pill(`OK · ${st.lastCount} · ${relTime(st.lastOk)}`, 'ok') : pill('Jamais testée', 'n'); return `<tr><td class="wrap"><div class="nmc" style="flex-direction:column;align-items:flex-start;gap:2px"><a class="lnk" href="${esc(c.home)}" target="${c.home.startsWith('#') ? '_self' : '_blank'}" rel="noopener">${esc(c.name)}</a><span class="mu" style="font-size:12px;font-weight:400">${esc(c.types)}</span></div></td><td>${pill(c.mode === 'proxy' ? 'Clé · proxy' : c.mode === 'ats' ? 'Pages carrières' : 'Public · direct', c.mode === 'proxy' ? 'warn' : 'b')}</td><td class="wrap" style="font-size:12.5px;max-width:240px">${esc(c.coverage)}</td><td>${state}</td><td>${sw('src-' + c.id, en.includes(c.id), 'Activer ' + c.name, `data-src="${c.id}"`)}</td><td><button class="btn b-out z-sm" data-test="${c.id}" ${needProxy ? 'disabled' : ''}>Tester</button> <button class="btn b-gh z-ixs" data-info="${c.id}" aria-label="Fiche technique">${ic('InformationCircle', 's4')}</button></td></tr>`; }).join('')}</tbody></table></div></div>
       <div class="cd"><div class="cdh"><h3>Catalogue complet des sources étudiées</h3><a class="btn b-gh z-sm" href="SOURCES.md" target="_blank" rel="noopener">Fiches techniques (SOURCES.md)</a></div><div class="bd stack">
         ${[1, 2, 3, 4, 5, 6].map(cat => { const integ = conns.filter(c => c.category === cat); const docs = SOURCE_CATALOG.filter(x => x.cat === cat); if (!integ.length && !docs.length) return ''; return `<div><div class="cat-h"><span class="n">${cat}</span><b>${CATEGORY_LABELS[cat]}</b></div><div class="list" style="margin:0 -16px">${integ.map(c => `<div class="li">${ic('CircleCheck', 's4', 'color:var(--ok)')}<div class="grow"><div class="t">${esc(c.name)}</div><div class="s">Intégrée · ${esc(c.coverage)}</div></div></div>`).join('')}${docs.map(x => `<div class="li">${ic(cat === 6 ? 'CancelCircle' : 'InformationCircle', 's4', cat === 6 ? 'color:var(--err)' : '')}<div class="grow"><div class="t" style="white-space:normal">${esc(x.name)} <span class="mu" style="font-weight:400">· ${esc(x.status)}</span></div><div class="s" style="white-space:normal">${esc(x.why)}</div></div>${x.url && x.url !== '#' ? `<a class="btn b-gh z-ixs" href="${esc(x.url)}" target="_blank" rel="noopener" aria-label="Site">${ic('ExternalLink', 's4')}</a>` : ''}</div>`).join('')}</div></div>`; }).join('')}
         <div class="callout warn">${ic('ShieldUser')}<div><b>Indeed, LinkedIn, Glassdoor, Welcome to the Jungle, HelloWork…</b> ne proposent pas d’API publique de recherche et interdisent l’extraction automatisée dans leurs conditions d’utilisation. Les intégrer par scraping serait contraire à leurs CGU (et, pour les données personnelles, au RGPD) : ils ne sont donc pas intégrés. Une partie de leurs offres est multidiffusée et remonte légalement via France Travail, Adzuna ou Jooble.</div></div>
@@ -1273,7 +1435,7 @@ PAGES.sources = async el => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.test) await testOne(b.dataset.test, b);
     else if (b.dataset.info) { const c = CONNECTORS[b.dataset.info]; openPanel({ title: 'Fiche technique · ' + esc(c.name), body: `<dl class="kv"><dt>Catégorie</dt><dd>${c.category} — ${CATEGORY_LABELS[c.category]}</dd><dt>Accès</dt><dd>${c.mode === 'proxy' ? 'Clé d’API stockée dans le proxy (jamais dans le navigateur)' : c.mode === 'ats' ? 'API publiques des plateformes ATS, par entreprise' : 'API publique sans clé, appel direct depuis le navigateur (relais par le proxy en cas de blocage CORS)'}</dd><dt>Couverture</dt><dd>${esc(c.coverage)}</dd><dt>Types d’offres</dt><dd>${esc(c.types)}</dd><dt>Conditions</dt><dd>${esc(c.terms)}</dd><dt>Documentation</dt><dd><a class="lnk" href="${esc(c.docs)}" target="_blank" rel="noopener">${esc(c.docs)}</a></dd></dl>` }); }
-    else if (b.id === 'so-all') { b.disabled = true; for (const c of enabledConnectors()) { if (c.mode === 'proxy' && !proxy.enabled) continue; await testOne(c.id, null); } draw(); }
+    else if (b.id === 'so-all') { b.disabled = true; for (const c of enabledConnectors()) { if (c.mode === 'proxy' && !proxy.enabled && !snapshotHas(c.id)) continue; await testOne(c.id, null); } draw(); }
   });
   async function testOne(id, btn) {
     if (btn) { btn.disabled = true; btn.textContent = '…'; }
@@ -1330,6 +1492,7 @@ function boot() {
   window.addEventListener('online', () => toast('ok', 'Connexion rétablie', ''));
   window.addEventListener('offline', () => toast('err', 'Hors ligne', 'Vos données locales restent accessibles ; les recherches reprendront au retour du réseau.'));
   route();
+  loadSnapshot().then(() => renderNav());
 
   // Nettoyage du cache d'annonces (garde favoris, candidatures, consultées récentes)
   setTimeout(() => {

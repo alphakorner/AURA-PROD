@@ -407,7 +407,8 @@ class Store {
       applications: local.get('applications', []),
       notifications: local.get('notifications', []),
       cvs: local.get('cvs', []),                    // métadonnées ; fichiers dans IDB 'files'
-      sourceStats: local.get('sourceStats', {})     // {sourceId: {lastOk, lastError, lastCount, lastMs, quota}}
+      sourceStats: local.get('sourceStats', {}),    // {sourceId: {lastOk, lastError, lastCount, lastMs, quota}}
+      express: { categories: [], where: null, radius: 30, done: [], skipped: [], pending: 0, ...local.get('express', {}) } // mode catégories + candidature express
     };
     this.state.settings.brand = { ...DEFAULT_SETTINGS.brand, ...(this.state.settings.brand || {}) };
     if (!Array.isArray(this.state.settings.statuses) || !this.state.settings.statuses.length) this.state.settings.statuses = DEFAULT_STATUSES;
@@ -529,7 +530,7 @@ export function relevance(job, q) {
   const title = fold(job.title), comp = fold(job.company || ''), tags = fold(job.tags.join(' ')), desc = fold(job.excerpt);
   let s = 0;
   for (const t of terms) {
-    if (title.includes(t)) s += 6;
+    if (title.includes(t)) s += 6; else if (termHit(' ' + title + ' ', t)) s += 4;
     if (comp.includes(t)) s += 4;
     if (tags.includes(t)) s += 3;
     if (desc.includes(t)) s += 1;
@@ -539,11 +540,35 @@ export function relevance(job, q) {
 }
 
 /** Correspondance textuelle requête ↔ annonce (pour les sources sans recherche serveur). */
+/* Équivalences de recherche (français ↔ termes utilisés par les annonces,
+   souvent en anglais pour les sources internationales). Clés sans accents. */
+export const SYNONYMS = {
+  developpeur: ['developpeuse', 'developer', 'dev ', 'engineer'], ingenieur: ['ingenieure', 'engineer'],
+  commerce: ['commercial', 'commerciale', 'vente', 'vendeur', 'vendeuse', 'magasin', 'boutique', 'sales', 'retail', 'conseiller de vente', 'conseillere de vente'],
+  commercial: ['commerciale', 'business developer', 'sales', 'account executive', 'charge d affaires', 'technico commercial'],
+  vente: ['vendeur', 'vendeuse', 'sales', 'retail', 'conseiller de vente', 'conseillere de vente'],
+  vendeur: ['vendeuse', 'conseiller de vente', 'conseillere de vente', 'sales associate', 'retail'],
+  responsable: ['manager', 'head of', 'chef ', 'directeur', 'directrice', 'lead', 'superviseur', 'superviseuse'],
+  manager: ['responsable', 'chef ', 'head of'], directeur: ['directrice', 'director', 'head of'],
+  formateur: ['formatrice', 'formation', 'trainer', 'training', 'instructor', 'enseignant', 'enseignante', 'pedagog'],
+  comptable: ['comptabilite', 'accountant', 'accounting'], assistant: ['assistante', 'assistant'],
+  logistique: ['logistics', 'preparateur', 'preparatrice', 'magasinier', 'magasiniere', 'cariste', 'entrepot', 'warehouse'],
+  administratif: ['administrative', 'office', 'secretaire', 'assistante administrative', 'gestionnaire'],
+  accueil: ['hote', 'hotesse', 'receptionniste', 'reception', 'front desk'], restauration: ['serveur', 'serveuse', 'cuisinier', 'cuisine', 'restaurant', 'barman'],
+  marketing: ['communication', 'marketing'], rh: ['ressources humaines', 'human resources', 'recruteur', 'recrutement', 'hr ', 'talent'],
+  infirmier: ['infirmiere', 'nurse'], chauffeur: ['conducteur', 'conductrice', 'driver', 'livreur', 'livreuse'],
+  teletravail: ['remote', 'a distance', 'full remote']
+};
+function termHit(hay, t) {
+  if (hay.includes(t)) return true;
+  const alts = SYNONYMS[t] || (t.length > 4 && SYNONYMS[t.replace(/(e|s|es)$/, '')]);
+  return !!alts && alts.some(x => hay.includes(x));
+}
 export function textMatches(job, qText) {
   const terms = fold(qText).split(' ').filter(t => t.length > 1);
   if (!terms.length) return true;
-  const hay = fold([job.title, job.company, job.tags.join(' '), job.excerpt, job.sector].join(' '));
-  return terms.every(t => hay.includes(t));
+  const hay = ' ' + fold([job.title, job.company, job.tags.join(' '), job.excerpt, job.sector].join(' ')) + ' ';
+  return terms.every(t => termHit(hay, t));
 }
 
 /**
@@ -623,7 +648,7 @@ function locationMatches(j, q) {
   if (w.type === 'france') {
     if (fold(j.location.country || '') && /^(fr|france)$/.test(fold(j.location.country))) return true;
     if (j.location.postcode && /^\d{5}$/.test(j.location.postcode)) return true;
-    if (isRemote && remoteOk && (scopeFR || !j.remoteScope.length)) return !!q.remote.includes('remote');
+    if (isRemote && remoteOk && (scopeFR || !j.remoteScope.length)) return true;
     return false;
   }
   if (w.type === 'country') {
@@ -632,7 +657,8 @@ function locationMatches(j, q) {
     if (isRemote && q.remote.includes('remote')) return j.remoteScope.some(s => fold(s) === fold(w.code) || fold(s) === fold(w.label) || /worldwide|anywhere/i.test(s));
     return fold(j.location.label || '').includes(fold(w.label));
   }
-  if (isRemote && q.remote.includes('remote') && (scopeFR || !j.remoteScope.length)) return true;
+  // Télétravail ouvert depuis la France : inclus si l'utilisateur n'a pas exclu le télétravail
+  if (isRemote && remoteOk && (scopeFR || !j.remoteScope.length)) return true;
   if (j._distance != null && (w.type === 'commune' || w.type === 'postcode')) return j._distance <= (q.radius || 0) + 0.5;
   const label = fold([j.location.label, j.location.city, j.location.postcode, j.location.department, j.location.region].join(' '));
   if (w.type === 'departement') return (j.location.postcode || '').startsWith(w.code) || j.location.department === w.code || label.includes(fold(w.label));
@@ -843,7 +869,7 @@ export function dueReminders() {
 /* ---------------------------------------------------------------------
    13. Export / import / suppression (RGPD : portabilité et effacement)
    --------------------------------------------------------------------- */
-const EXPORT_KEYS = ['settings', 'profile', 'favorites', 'hidden', 'viewed', 'searches', 'savedSearches', 'favCompanies', 'applications', 'notifications', 'cvs'];
+const EXPORT_KEYS = ['settings', 'profile', 'favorites', 'hidden', 'viewed', 'searches', 'savedSearches', 'favCompanies', 'applications', 'notifications', 'cvs', 'express'];
 export async function exportAll() {
   const data = { app: 'JobHub', version: 1, exportedAt: nowISO() };
   EXPORT_KEYS.forEach(k => { data[k] = store.s[k]; });

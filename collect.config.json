@@ -1,0 +1,10 @@
+{
+  "_aide": "Lieux et mots-clés collectés par GitHub Actions pour les sources à clé (Adzuna, France Travail, Jooble). Un mot-clé vide = toutes les offres. Respectez les quotas : Adzuna ~250 appels/jour, Jooble ~100/jour (collecte toutes les 6 h).",
+  "searches": [
+    { "label": "Strasbourg et alentours", "where": "Strasbourg", "distance": 50 },
+    { "label": "France entière", "where": "" }
+  ],
+  "keywords": ["", "commerce", "vendeur", "responsable", "formateur"],
+  "adzunaPages": 2,
+  "maxPerSource": 600
+}

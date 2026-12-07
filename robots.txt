@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 Sitemap: https://alphakorner.github.io/jobhub/sitemap.xml
+Disallow: /jobs.json

@@ -1,0 +1,49 @@
+# Collecte des offres + publication sur GitHub Pages (remplace le Worker).
+# Réglage unique : Settings → Pages → Source : « GitHub Actions ».
+# Clés facultatives : Settings → Secrets and variables → Actions
+#   ADZUNA_APP_ID, ADZUNA_APP_KEY, JOOBLE_KEY, FT_CLIENT_ID, FT_CLIENT_SECRET
+name: Collecte des offres
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collecter les offres
+        env:
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          FT_CLIENT_ID: ${{ secrets.FT_CLIENT_ID }}
+          FT_CLIENT_SECRET: ${{ secrets.FT_CLIENT_SECRET }}
+        run: node collect.mjs
+      - name: Préparer le site
+        run: |
+          mkdir _site
+          cp *.html *.js *.css *.svg *.webmanifest *.txt *.xml *.md jobs.json _site/ 2>/dev/null || true
+          rm -f _site/collect.mjs _site/worker.js
+          ls -la _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

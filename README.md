@@ -11,7 +11,8 @@ Application statique (HTML, CSS et JavaScript en modules ES, sans étape de buil
 | Fonction | État |
 |---|---|
 | Recherche multi-sources sans clé (Remotive, Remote OK, Arbeitnow, Jobicy, Himalayas, The Muse, pages carrières Greenhouse, Lever, Ashby, SmartRecruiters et Recruitee) | ✅ Directement depuis le navigateur. Si une source refuse le CORS, elle est signalée « Bloqué (CORS) » ou passe par le relais du proxy s’il est configuré. |
-| France Travail, Adzuna, Jooble, Reed, USAJOBS | ✅ **Uniquement avec le proxy** et vos propres clés. Sans proxy, l’interface l’indique clairement. |
+| France Travail, Adzuna, Jooble | ✅ Avec vos clés, dans les Secrets GitHub (collecte automatique) ou dans le proxy. Sans clé, l’interface l’indique clairement. |
+| Reed, USAJOBS | ✅ Uniquement avec le proxy. |
 | Couverture France locale (CDI, CDD, intérim près de chez vous) | ⚠️ Elle dépend de France Travail, Adzuna et Jooble, donc du proxy. Sans proxy, les résultats sont surtout des offres en télétravail ou internationales. |
 | Fusion, dédoublonnage (en gardant toutes les sources d’origine), tri, filtres avancés, suggestions de lieux (geo.api.gouv.fr) | ✅ |
 | Détection des offres expirées | ✅ Selon la date de clôture fournie par la source, l’âge de l’offre, ou une re-vérification réelle (« Vérifier maintenant ») quand la source le permet. |
@@ -47,6 +48,27 @@ python3 -m http.server 8080
 4. Mettez à jour l’URL dans `index.html` (`canonical`, `og:url`), `sitemap.xml` et `robots.txt`.
 
 Les fichiers du Worker (`worker.js`, `wrangler.toml`, `package.json`, `.dev.vars.example`) peuvent rester dans le dépôt : ils ne contiennent aucun secret et ne sont pas utilisés par la page.
+
+## Collecte automatique avec GitHub Actions (recommandé, sans Worker)
+
+Les navigateurs bloquent les appels directs vers plusieurs API d'offres (CORS ; Himalayas le documente explicitement), et les clés ne doivent jamais être dans la page. JobHub fait donc collecter les offres **par les serveurs de GitHub** :
+
+- `collect.mjs` interroge les sources toutes les 6 h (workflow `.github/workflows/collect.yml`) et écrit `jobs.json`, qui contient les réponses réelles des API et leur date ;
+- le site lit `jobs.json` sur son propre domaine (aucun blocage), puis filtre et trie dans le navigateur ;
+- le même workflow publie le site sur GitHub Pages.
+
+**À faire une seule fois :**
+1. Rendre le dépôt public (GitHub Pages gratuit) : Settings → General → Danger Zone → Change visibility.
+2. Settings → Pages → Build and deployment → Source : **GitHub Actions**.
+3. Onglet Actions → « Collecte des offres » → **Run workflow** (ou attendez le prochain passage).
+4. Pour les offres locales en France : créez une clé gratuite sur https://developer.adzuna.com/signup, puis ajoutez `ADZUNA_APP_ID` et `ADZUNA_APP_KEY` dans Settings → Secrets and variables → Actions. `JOOBLE_KEY`, `FT_CLIENT_ID` et `FT_CLIENT_SECRET` sont aussi pris en charge.
+5. Lieux et mots-clés collectés : `collect.config.json`.
+
+Sans clé, la collecte récupère Remotive, Remote OK, Arbeitnow, Jobicy et Himalayas (télétravail et international). Les quotas des sources sont respectés : une collecte toutes les 6 h.
+
+## Candidature express (mode catégories)
+
+Page **Candidature express** : choisissez des catégories (commerce, responsable, formateur…) et un lieu. Chaque catégorie devient une alerte. Pour chaque offre correspondante, JobHub prépare la lettre (modèle local ou IA après votre accord), l'e-mail si l'annonce contient une adresse, et votre CV à joindre. Vous validez l'envoi en un clic, puis la candidature passe en « Envoyée » avec une relance à 7 jours. L'envoi n'est jamais automatique : aucune plateforme n'offre d'API de candidature et leurs CGU interdisent les candidatures envoyées par un robot. Le CV ne quitte pas votre navigateur.
 
 ## Proxy Cloudflare Worker (facultatif)
 
@@ -154,6 +176,11 @@ Le routeur fonctionne par hash (`#/resultats?s=…`), ce qui le rend compatible 
 - Le comportement CORS d’une source peut changer : la page **Sources API** permet de tester chaque source en conditions réelles.
 
 ## Journal des modifications
+
+**1.1.0 — 7 décembre 2026**
+- Collecte automatique des offres par GitHub Actions (`collect.mjs`, `jobs.json`) : plus besoin du Worker.
+- Mode catégories et candidature express.
+- Recherche en français élargie aux termes équivalents (vendeur ↔ sales, formateur ↔ trainer…) ; le télétravail ouvert depuis la France est inclus dans les recherches locales.
 
 **1.0.0 — 7 décembre 2026**
 - Première version : 15 pages, 6 sources directes sans clé, 5 ATS de pages carrières, 5 sources via le proxy.

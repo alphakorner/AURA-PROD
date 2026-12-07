@@ -95,6 +95,38 @@ async function directOrRelay(url, sourceId, opts = {}) {
 }
 
 /* ---------------------------------------------------------------------
+   2 bis. Collecte serveur (GitHub Actions → jobs.json, même origine)
+   Le workflow .github/workflows/collect.yml exécute collect.mjs toutes les
+   6 h sur les serveurs de GitHub (pas de CORS, clés dans les Secrets) et
+   publie jobs.json à côté du site. Ce sont les réponses brutes des API :
+   aucune donnée n'est inventée ; la date de collecte est affichée.
+   --------------------------------------------------------------------- */
+let SNAP = null, SNAP_AT = 0;
+export async function loadSnapshot(force = false) {
+  if (!force && SNAP && Date.now() - SNAP_AT < 10 * 60e3) return SNAP;
+  try {
+    const r = await fetch('./jobs.json', { cache: 'no-cache', credentials: 'omit' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    SNAP = d && d.sources ? d : { sources: {}, missing: true };
+  } catch { SNAP = SNAP && !SNAP.missing ? SNAP : { sources: {}, missing: true }; }
+  SNAP_AT = Date.now();
+  return SNAP;
+}
+export const snapshotInfo = () => SNAP;
+export function snapshotHas(id) { const s = SNAP?.sources?.[id]; return !!(s && s.ok && s.data); }
+const SNAP_FRESH_MS = 24 * 36e5;
+/** Données d'une source : collecte récente d'abord, sinon appel en direct, sinon collecte plus ancienne. */
+async function rawFor(id, live) {
+  await loadSnapshot();
+  const s = SNAP?.sources?.[id];
+  const has = !!(s && s.ok && s.data);
+  if (has && Date.now() - new Date(s.fetchedAt).getTime() < SNAP_FRESH_MS) return { data: s.data, snap: s.fetchedAt };
+  try { return { data: await live(), snap: null }; }
+  catch (e) { if (has) return { data: s.data, snap: s.fetchedAt }; throw e; }
+}
+
+/* ---------------------------------------------------------------------
    3. Géographie officielle — geo.api.gouv.fr (Etalab, CORS ouvert, sans clé)
    --------------------------------------------------------------------- */
 const GEO = 'https://geo.api.gouv.fr';
@@ -167,13 +199,14 @@ def({
   async search(q) {
     const params = new URLSearchParams({ limit: '100' });
     if (q.q) params.set('search', q.q);
-    const r = await directOrRelay('https://remotive.com/api/remote-jobs?' + params, this.id);
+    const { data: r, snap } = await rawFor(this.id, () => directOrRelay('https://remotive.com/api/remote-jobs?' + params, this.id));
+    this._snap = snap;
     return (r.jobs || []).map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.id, url: j.url, title: j.title, company: j.company_name, companyLogo: j.company_logo,
       location: { label: j.candidate_required_location || 'Télétravail' }, remote: 'remote', remoteScope: remoteScopeFrom(String(j.candidate_required_location || '').split(/[,;/]/)),
       contractHint: j.job_type, sector: j.category, tags: j.tags, descriptionHtml: j.description, publishedAt: j.publication_date,
       salary: { label: j.salary || null }, detailLoaded: true
-    })).filter(Boolean);
+    })).filter(Boolean).filter(j => !snap || textMatches(j, q.q));
   }
 });
 
@@ -183,7 +216,8 @@ def({
   category: 1, mode: 'direct', defaultOn: true, coverage: 'Monde — télétravail', types: 'Télétravail (majoritairement tech)',
   terms: "Mention « Remote OK » et lien direct vers l'annonce Remote OK obligatoires (conditions affichées dans la réponse de l'API).",
   async search(q) {
-    const r = await directOrRelay('https://remoteok.com/api', this.id);
+    const { data: r, snap } = await rawFor(this.id, () => directOrRelay('https://remoteok.com/api', this.id));
+    this._snap = snap;
     const list = Array.isArray(r) ? r.filter(x => x && x.id && x.position) : [];
     return list.map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.id, url: j.url || `https://remoteok.com/remote-jobs/${j.id}`, applyUrl: j.apply_url,
@@ -200,10 +234,14 @@ def({
   category: 1, mode: 'direct', defaultOn: true, coverage: 'Europe (Allemagne majoritaire), télétravail', types: 'Tous secteurs, visa sponsorship',
   terms: "Gratuit sans clé ; usage commercial : contacter l'éditeur. Lien vers l'annonce Arbeitnow conservé.",
   async search(q) {
-    const pages = await Promise.allSettled([1, 2, 3].map(p => directOrRelay(`https://www.arbeitnow.com/api/job-board-api?page=${p}`, this.id)));
-    const ok = pages.filter(p => p.status === 'fulfilled');
-    if (!ok.length) throw pages[0].reason;
-    const list = ok.flatMap(p => p.value.data || []);
+    const { data: r, snap } = await rawFor(this.id, async () => {
+      const pages = await Promise.allSettled([1, 2, 3].map(p => directOrRelay(`https://www.arbeitnow.com/api/job-board-api?page=${p}`, this.id)));
+      const ok = pages.filter(p => p.status === 'fulfilled');
+      if (!ok.length) throw pages[0].reason;
+      return { data: ok.flatMap(p => p.value.data || []) };
+    });
+    this._snap = snap;
+    const list = r.data || [];
     return list.map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.slug, url: j.url, title: j.title, company: j.company_name,
       location: { label: j.location, city: j.location, country: 'de' }, remote: j.remote ? 'remote' : null, remoteScope: j.remote ? ['Europe'] : [],
@@ -223,9 +261,11 @@ def({
     if (tag.length >= 3 && tag.length <= 50) params.set('tag', tag);
     const geoSlug = ctx.where?.type === 'france' || ctx.where?.country === 'fr' ? 'france' : null;
     if (geoSlug) params.set('geo', geoSlug);
-    let r;
-    try { r = await directOrRelay('https://jobicy.com/api/v2/remote-jobs?' + params, this.id); }
-    catch (e) { if (e.kind === 'http' && e.status === 404) r = await directOrRelay('https://jobicy.com/api/jobs?' + params, this.id); else throw e; }
+    const { data: r, snap } = await rawFor(this.id, async () => {
+      try { return await directOrRelay('https://jobicy.com/api/v2/remote-jobs?' + params, this.id); }
+      catch (e) { if (e.kind === 'http' && e.status === 404) return directOrRelay('https://jobicy.com/api/jobs?' + params, this.id); throw e; }
+    });
+    this._snap = snap;
     return (r.jobs || []).map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.id, url: j.url, title: j.jobTitle, company: j.companyName, companyLogo: j.companyLogo,
       location: { label: j.jobGeo || 'Télétravail' }, remote: 'remote', remoteScope: remoteScopeFrom(String(j.jobGeo || '').split(/[,;/]/)),
@@ -246,17 +286,21 @@ def({
     if (q.q) params.set('q', q.q);
     const country = ctx.where?.type === 'france' ? 'France' : ctx.where?.type === 'country' ? ctx.where.label : null;
     if (country) params.set('country', country);
-    const pages = await Promise.allSettled([1, 2].map(p => directOrRelay(`https://himalayas.app/jobs/api/search?${params}&page=${p}`, this.id)));
-    const ok = pages.filter(p => p.status === 'fulfilled');
-    if (!ok.length) throw pages[0].reason;
-    return ok.flatMap(p => p.value.jobs || []).map(j => makeJob({
+    const { data: r, snap } = await rawFor(this.id, async () => {
+      const pages = await Promise.allSettled([1, 2].map(p => directOrRelay(`https://himalayas.app/jobs/api/search?${params}&page=${p}`, this.id)));
+      const ok = pages.filter(p => p.status === 'fulfilled');
+      if (!ok.length) throw pages[0].reason;
+      return { jobs: ok.flatMap(p => p.value.jobs || []) };
+    });
+    this._snap = snap;
+    return (r.jobs || []).map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.guid || j.applicationLink, url: j.guid || j.applicationLink, applyUrl: j.applicationLink,
       title: j.title, company: j.companyName, companyLogo: j.companyLogo, location: { label: (j.locationRestrictions || []).join(', ') || 'Télétravail (monde)' },
       remote: 'remote', remoteScope: (j.locationRestrictions || []).length ? j.locationRestrictions : ['Worldwide'],
       contractHint: j.employmentType, experience: { label: [].concat(j.seniority || []).join(', ') }, tags: [...(j.categories || []), ...(j.parentCategories || [])],
       excerpt: j.excerpt, descriptionHtml: j.description, publishedAt: j.pubDate, expiresAt: j.expiryDate,
       salary: { min: j.minSalary, max: j.maxSalary, currency: j.currency, period: j.salaryPeriod || 'year' }, detailLoaded: true
-    })).filter(Boolean);
+    })).filter(Boolean).filter(j => !snap || textMatches(j, q.q));
   }
 });
 
@@ -350,7 +394,8 @@ def({
     if (q.workTime.length === 1) p.dureeHebdo = q.workTime[0] === 'full' ? 1 : 2;
     if (q.postedWithin) p.publieeDepuis = [1, 3, 7, 14, 31].find(d => d >= q.postedWithin) || 31;
     if (q.beginner) p.experience = 1;
-    const r = await proxy.provider('francetravail', p, this.id);
+    const { data: r, snap } = await rawFor(this.id, () => proxy.provider('francetravail', p, this.id));
+    this._snap = snap;
     return (r.resultats || []).map(o => makeJob({
       source: this.id, sourceName: this.name, sourceId: o.id,
       url: o.origineOffre?.urlOrigine || `https://candidat.francetravail.fr/offres/recherche/detail/${o.id}`,
@@ -363,7 +408,7 @@ def({
       education: { label: (o.formations || []).map(f => f.niveauLibelle).join(', '), noDiploma: (o.formations || []).length === 0 ? null : null },
       sector: o.secteurActiviteLibelle || o.romeLibelle, tags: [o.romeLibelle, ...(o.competences || []).map(c => c.libelle)].filter(Boolean),
       descriptionText: o.description, publishedAt: o.dateCreation, detailLoaded: true
-    })).filter(Boolean);
+    })).filter(Boolean).filter(j => !snap || textMatches(j, q.q));
   }
 });
 
@@ -386,15 +431,16 @@ def({
     if (q.contracts.length === 1 && q.contracts[0] === 'CDI') p.permanent = 1;
     if (q.contracts.length === 1 && q.contracts[0] === 'CDD') p.contract = 1;
     if (q.company) p.company = q.company;
-    const r = await proxy.provider('adzuna', p, this.id);
+    const { data: r, snap } = await rawFor(this.id, () => proxy.provider('adzuna', p, this.id));
+    this._snap = snap;
     return (r.results || []).map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.id, url: j.redirect_url, title: stripHTML(j.title), company: j.company?.display_name,
       location: { label: j.location?.display_name, city: (j.location?.area || []).slice(-1)[0], region: (j.location?.area || [])[1], country, lat: j.latitude, lon: j.longitude },
       contracts: [j.contract_type === 'permanent' ? 'CDI' : j.contract_type === 'contract' ? 'CDD' : null].filter(Boolean),
       workTime: j.contract_time === 'full_time' ? 'full' : j.contract_time === 'part_time' ? 'part' : null,
       salary: { min: j.salary_min, max: j.salary_max, currency: { gb: 'GBP', us: 'USD', ca: 'CAD', au: 'AUD', ch: 'CHF', in: 'INR', br: 'BRL', mx: 'MXN', nz: 'NZD', pl: 'PLN', sg: 'SGD', za: 'ZAR' }[country] || 'EUR', period: 'year', predicted: j.salary_is_predicted === '1' || j.salary_is_predicted === 1 },
-      sector: j.category?.label, tags: [j.category?.label].filter(Boolean), descriptionText: stripHTML(j.description), publishedAt: j.created, detailLoaded: false
-    })).filter(Boolean);
+      sector: j.category?.label, tags: [j.category?.label].filter(Boolean), excerpt: stripHTML(j.description), descriptionText: stripHTML(j.description), publishedAt: j.created, detailLoaded: false
+    })).filter(Boolean).filter(j => !snap || textMatches(j, q.q));
   }
 });
 
@@ -408,12 +454,13 @@ def({
     if (w?.type === 'commune' || w?.type === 'postcode') p.radius = [0, 4, 8, 16, 26, 40, 80].reduce((a, b) => Math.abs(b - (q.radius || 0)) < Math.abs(a - (q.radius || 0)) ? b : a);
     if (q.salaryMin) p.salary = q.salaryMin;
     if (q.company) p.companysearch = 'false';
-    const r = await proxy.provider('jooble', p, this.id);
+    const { data: r, snap } = await rawFor(this.id, () => proxy.provider('jooble', p, this.id));
+    this._snap = snap;
     return (r.jobs || []).map(j => makeJob({
       source: this.id, sourceName: this.name, sourceId: j.id, url: j.link, title: stripHTML(j.title), company: j.company,
       location: { label: j.location }, contractHint: j.type, salary: { label: j.salary || null }, excerpt: stripHTML(j.snippet),
       descriptionText: stripHTML(j.snippet), publishedAt: j.updated, tags: j.source ? ['via ' + j.source] : [], detailLoaded: false
-    })).filter(Boolean);
+    })).filter(Boolean).filter(j => !snap || textMatches(j, q.q));
   }
 });
 
@@ -513,9 +560,10 @@ export async function searchAll(query, { onProgress = () => {}, onJobs = () => {
   const list = only ? enabledConnectors().filter(c => only.includes(c.id)) : enabledConnectors();
   const ctx = { where: query.where };
   const stats = { ...store.s.sourceStats };
+  await loadSnapshot();
   await Promise.all(list.map(async c => {
-    if (c.mode === 'proxy' && !proxy.enabled) {
-      onProgress(c.id, { state: 'skipped', error: 'Proxy non configuré (clé API côté serveur requise)' });
+    if (c.mode === 'proxy' && !proxy.enabled && !snapshotHas(c.id)) {
+      onProgress(c.id, { state: 'skipped', error: 'Clé API requise : ajoutez-la dans les Secrets GitHub (collecte) ou configurez le proxy' });
       return;
     }
     if (c.mode === 'ats' && !(store.s.settings.atsBoards || []).length) { onProgress(c.id, { state: 'skipped', error: 'Aucune entreprise suivie' }); return; }
@@ -524,8 +572,8 @@ export async function searchAll(query, { onProgress = () => {}, onJobs = () => {
     try {
       const jobs = await c.search(query, ctx);
       const ms = Math.round(performance.now() - t0);
-      stats[c.id] = { ...(stats[c.id] || {}), lastOk: nowISO(), lastCount: jobs.length, lastMs: ms, lastError: null };
-      onProgress(c.id, { state: 'ok', count: jobs.length, ms });
+      stats[c.id] = { ...(stats[c.id] || {}), lastOk: nowISO(), lastCount: jobs.length, lastMs: ms, lastError: null, via: c._snap ? 'collecte' : 'direct', snapAt: c._snap || null };
+      onProgress(c.id, { state: 'ok', count: jobs.length, ms, snap: c._snap || null });
       onJobs(jobs, c.id);
     } catch (e) {
       stats[c.id] = { ...(stats[c.id] || {}), lastError: { at: nowISO(), kind: e.kind || 'unknown', message: e.message } };
