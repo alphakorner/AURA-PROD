@@ -10,7 +10,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -35,6 +35,14 @@ jobs:
           FT_CLIENT_ID: ${{ secrets.FT_CLIENT_ID }}
           FT_CLIENT_SECRET: ${{ secrets.FT_CLIENT_SECRET }}
         run: node collect.mjs
+      - name: Publier jobs.json sur la branche « data » (lue via raw.githubusercontent.com)
+        run: |
+          mkdir _data && cp jobs.json _data/ && cd _data
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jobs.json && git commit -qm "Collecte $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
       - name: Préparer le site
         run: |
           mkdir _site
@@ -42,8 +50,10 @@ jobs:
           rm -f _site/collect.mjs _site/worker.js
           ls -la _site
       - uses: actions/configure-pages@v5
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true

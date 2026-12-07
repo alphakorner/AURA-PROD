@@ -104,14 +104,29 @@ async function directOrRelay(url, sourceId, opts = {}) {
 let SNAP = null, SNAP_AT = 0;
 export async function loadSnapshot(force = false) {
   if (!force && SNAP && Date.now() - SNAP_AT < 10 * 60e3) return SNAP;
-  try {
-    const r = await fetch('./jobs.json', { cache: 'no-cache', credentials: 'omit' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    SNAP = d && d.sources ? d : { sources: {}, missing: true };
-  } catch { SNAP = SNAP && !SNAP.missing ? SNAP : { sources: {}, missing: true }; }
+  let got = null;
+  for (const u of snapshotURLs()) {
+    try {
+      const r = await fetch(u, { cache: 'no-cache', credentials: 'omit' });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && d.sources && (!got || d.generatedAt > got.generatedAt)) got = d;
+      if (got && Date.now() - new Date(got.generatedAt).getTime() < 7 * 36e5) break;
+    } catch { /* source suivante */ }
+  }
+  SNAP = got || (SNAP && !SNAP.missing ? SNAP : { sources: {}, missing: true });
   SNAP_AT = Date.now();
   return SNAP;
+}
+/** Emplacements de jobs.json : à côté du site, puis branche « data » du dépôt (raw.githubusercontent.com, CORS ouvert). */
+function snapshotURLs() {
+  const urls = ['./jobs.json'];
+  const meta = document.querySelector('meta[name="jobhub-data"]')?.content;
+  if (meta) urls.push(meta);
+  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+  const repo = location.pathname.split('/').filter(Boolean)[0];
+  if (m) urls.push(`https://raw.githubusercontent.com/${m[1]}/${repo || m[1] + '.github.io'}/data/jobs.json`);
+  return [...new Set(urls)];
 }
 export const snapshotInfo = () => SNAP;
 export function snapshotHas(id) { const s = SNAP?.sources?.[id]; return !!(s && s.ok && s.data); }
