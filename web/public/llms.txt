@@ -1,0 +1,9 @@
+# JobHub
+
+> Agrégateur d'offres d'emploi open source, 100 % statique (GitHub Pages). Recherche simultanée sur des sources officielles et publiques, dédoublonnage, suivi de candidatures (kanban), calendrier d'entretiens, alertes, analyse de CV locale et assistant IA optionnel. Interface construite avec la bibliothèque AK Design (Alpha Korner).
+
+- [README](README.md) : installation, configuration, limites réelles
+- [Sources](SOURCES.md) : fiches techniques des API d'offres d'emploi et classement en 6 catégories
+- [Schéma Supabase](supabase-schema.sql) : synchronisation future
+
+Aucune offre n'est inventée : chaque annonce provient d'une source réelle, avec sa provenance et ses dates de récupération et de vérification. Indeed et LinkedIn ne sont pas intégrés (pas d'API publique, extraction interdite par leurs CGU).

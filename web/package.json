@@ -1,0 +1,22 @@
+{
+  "name": "jobhub-web",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "npx serve out"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.159.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/react": "19.2.2",
+    "@types/node": "22.19.0",
+    "@types/three": "0.159.0"
+  }
+}

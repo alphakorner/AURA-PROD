@@ -1,4 +1,5 @@
 # Collecte des offres + publication sur GitHub Pages (remplace le Worker).
+# Le site publié est l'application Next.js de web/ (export statique) + jobs.json.
 # Réglage unique : Settings → Pages → Source : « GitHub Actions ».
 # Clés facultatives : Settings → Secrets and variables → Actions
 #   ADZUNA_APP_ID, ADZUNA_APP_KEY, JOOBLE_KEY, FT_CLIENT_ID, FT_CLIENT_SECRET
@@ -27,6 +28,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Collecter les offres
         env:
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
@@ -43,11 +46,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add jobs.json && git commit -qm "Collecte $(date -u +%FT%TZ)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+      - name: Construire l'application (Next.js, export statique)
+        working-directory: web
+        env:
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          NEXT_TELEMETRY_DISABLED: 1
+        run: |
+          npm ci --no-audit --no-fund
+          npx next build
       - name: Préparer le site
         run: |
-          mkdir _site
-          cp *.html *.js *.css *.svg *.webmanifest *.txt *.xml *.md jobs.json _site/ 2>/dev/null || true
-          rm -f _site/collect.mjs _site/worker.js
+          cp -r web/out _site
+          cp jobs.json _site/
+          touch _site/.nojekyll
           ls -la _site
       - uses: actions/configure-pages@v5
         continue-on-error: true

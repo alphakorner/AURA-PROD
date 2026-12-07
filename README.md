@@ -6,6 +6,26 @@ Application statique (HTML, CSS et JavaScript en modules ES, sans étape de buil
 
 ---
 
+## Version 2 — application Next.js (dossier `web/`)
+
+Le site publié est désormais l'application de `web/` : **Next.js 16 (export statique) + React 19 + three.js**.
+Le workflow « Collecte des offres » la construit puis la publie avec `jobs.json` (Settings → Pages → Source : **GitHub Actions**).
+Les fichiers à la racine (`index.html`, `app.js`…) sont la v1, gardée comme moteur de référence.
+
+- **Accueil** : globe 3D WebGL (AK `global-presence`), chiffres réels de la collecte, recherche, métiers, mur d'offres en défilement (AK `gal-defilement-vertical`), dernières offres, accès express.
+- **Navigation** : barre pilule en verre (AK `nav-pill-glass`), sous-onglets (AK `ui-tabs-slide`), barre mobile à bulle (AK `nav-tabbar-bubble`).
+- **Candidature express** : pile de cartes à glisser (AK `uselayouts-accessible-action`), métiers (AK `form-tags-input`), lettre/e-mail/CV prêts, envoi validé par toi.
+- **Pages outils** (recherche, détail, suivi, IA, CV, alertes, paramètres…) : moteur v1 (`web/lib/legacy.js`) affiché dans la nouvelle coque.
+- Globe : terres Natural Earth (domaine public) servies par le site (`web/public/geo/land.json`).
+
+Développement local :
+
+```bash
+cd web && npm install
+npx next dev            # http://localhost:3000
+NEXT_PUBLIC_BASE_PATH=/AURA-PROD npx next build   # export dans web/out
+```
+
 ## Ce qui fonctionne réellement
 
 | Fonction | État |
@@ -176,6 +196,8 @@ Le routeur fonctionne par hash (`#/resultats?s=…`), ce qui le rend compatible 
 - Le comportement CORS d’une source peut changer : la page **Sources API** permet de tester chaque source en conditions réelles.
 
 ## Journal des modifications
+
+**2.0.0 — 7 décembre 2026** : refonte complète en Next.js + three.js (globe 3D, navigation pilule, mur d'offres animé, express en cartes), nouvelle mise en page et nouveau parcours.
 
 **1.1.0 — 7 décembre 2026**
 - Collecte automatique des offres par GitHub Actions (`collect.mjs`, `jobs.json`) : plus besoin du Worker.

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Sitemap: https://alphakorner.github.io/AURA-PROD/sitemap.xml
+Disallow: /jobs.json
